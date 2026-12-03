@@ -4,11 +4,15 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.telephony.TelephonyManager;
 import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
@@ -21,11 +25,14 @@ public class NetworkSelectService extends AccessibilityService {
     private static final String SETTINGS_PKG = "com.android.settings";
 
     private static final long POLL_MS           = 600L;
-    // Misurati sul Titan 2. A modem caldo la rete cercata compare in 3-8s, ma subito dopo
+    // Misurati sul Titan 2. Di solito la rete cercata compare in 3-30s, ma subito dopo
     // l'avvio del telefono, col 5G abilitato, la ricerca deve spazzolare anche le bande NR:
-    // lì si è misurato **72s**. Da qui il margine, che serve anche al caso opposto, quando
-    // la rete non è in elenco e la scansione va fino in fondo
-    private static final long SCAN_TIMEOUT_MS   = 120_000L;
+    // lì si è misurato **72s**, e una volta si sono visti 90s anche a telefono acceso da
+    // tempo. Da qui il margine, che serve anche al caso opposto, quando la rete non è in
+    // elenco e la scansione va fino in fondo
+    private static final long SCAN_TIMEOUT_MS   = 150_000L;
+    // Deve contenere navigazione (fino a ~15s con tutti gli scroll), ricerca e conferma:
+    // così il timeout globale non taglia mai una ricerca ancora valida
     private static final long TOTAL_TIMEOUT_MS  = 180_000L;
     private static final long CONFIRM_WINDOW_MS = 5_000L;
     private static final long RESTORE_TIMEOUT_MS = 10_000L;
@@ -53,6 +60,8 @@ public class NetworkSelectService extends AccessibilityService {
     private long lastSeenSettings = 0L;
     // Istante del tocco che spegne la selezione automatica; 0 finché non c'è stato
     private long manualTapAt = 0L;
+    // Finestra invisibile che tiene acceso lo schermo durante la sessione; null se non c'è
+    private View keepScreenOnView = null;
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -73,6 +82,7 @@ public class NetworkSelectService extends AccessibilityService {
             stepStart = sessionStart;
             lastSeenSettings = sessionStart;
             Log.i(TAG, "Avvio sessione target=" + target);
+            keepScreenOn(true);
             handler.post(tick);
         }
     }
@@ -348,6 +358,42 @@ public class NetworkSelectService extends AccessibilityService {
         openListScrollAttempts = 0;
         restoreBackAttempts = 0;
         manualTapAt = 0L;
+        keepScreenOn(false);
+    }
+
+    // Se lo schermo si spegne, la pagina «Scegli rete» va in pausa e interrompe la ricerca, e
+    // alla riaccensione c'è la schermata di blocco: la sessione fallirebbe. La ricerca può
+    // durare più del timer di spegnimento, quindi finché c'è una sessione una finestra 1×1
+    // trasparente, che non riceve tocchi né fuoco e non copre nulla, tiene acceso lo schermo
+    // con FLAG_KEEP_SCREEN_ON. Si toglie in toIdle(), da cui passa ogni fine sessione
+    private void keepScreenOn(boolean on) {
+        WindowManager wm = getSystemService(WindowManager.class);
+        if (wm == null) return;
+        try {
+            if (on && keepScreenOnView == null) {
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                        1, 1,
+                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                        PixelFormat.TRANSPARENT);
+                lp.gravity = Gravity.TOP | Gravity.START;
+                View v = new View(this);
+                wm.addView(v, lp);
+                keepScreenOnView = v;
+                Log.i(TAG, "schermo tenuto acceso");
+            } else if (!on && keepScreenOnView != null) {
+                View v = keepScreenOnView;
+                keepScreenOnView = null;
+                wm.removeView(v);
+                Log.i(TAG, "schermo di nuovo libero di spegnersi");
+            }
+        } catch (RuntimeException e) {
+            // Senza la finestra la sessione funziona come prima: si rischia solo lo
+            // spegnimento dello schermo durante una ricerca lunga
+            Log.w(TAG, "finestra per lo schermo acceso non gestita", e);
+        }
     }
 
     // Indietro e Home solo se in primo piano ci sono le Impostazioni o CarrierSwitcher stessa:
