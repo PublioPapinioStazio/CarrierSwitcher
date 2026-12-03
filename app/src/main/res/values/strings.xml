@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">CarrierSwitcher</string>
+    <string name="accessibility_service_description">Seleziona automaticamente l\'operatore mobile in base al Paese rilevato dal GPS.</string>
+</resources>

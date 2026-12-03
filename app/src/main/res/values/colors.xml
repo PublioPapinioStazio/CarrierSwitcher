@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- Stato di un permesso, mostrato tingendo la scritta del pulsante -->
+    <color name="permission_on">#FF4CAF50</color>
+    <color name="permission_off">#FFF44336</color>
+</resources>
