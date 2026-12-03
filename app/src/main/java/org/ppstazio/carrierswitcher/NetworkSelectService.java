@@ -21,10 +21,10 @@ public class NetworkSelectService extends AccessibilityService {
     private static final String SETTINGS_PKG = "com.android.settings";
 
     private static final long POLL_MS           = 600L;
-    // Misurati sul Titan 2. A modem caldo la rete cercata compare in 3-8s, ma il caso che
-    // conta è l'avvio del telefono, dove col 5G abilitato la ricerca deve spazzolare anche
-    // le bande NR: lì si è misurato **72s**. Da qui il margine, che serve anche al caso
-    // opposto, quando la rete non è in elenco e la scansione va fino in fondo
+    // Misurati sul Titan 2. A modem caldo la rete cercata compare in 3-8s, ma subito dopo
+    // l'avvio del telefono, col 5G abilitato, la ricerca deve spazzolare anche le bande NR:
+    // lì si è misurato **72s**. Da qui il margine, che serve anche al caso opposto, quando
+    // la rete non è in elenco e la scansione va fino in fondo
     private static final long SCAN_TIMEOUT_MS   = 120_000L;
     private static final long TOTAL_TIMEOUT_MS  = 180_000L;
     private static final long CONFIRM_WINDOW_MS = 5_000L;

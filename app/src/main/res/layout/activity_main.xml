@@ -1,98 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:padding="24dp">
 
-    <TextView android:id="@+id/statusLocation"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textSize="18sp"
-        android:textColor="?android:attr/textColorSecondary"
-        android:layout_alignParentBottom="true"
-        android:layout_marginBottom="10dp"
-        android:text="Posizione: —" />
-
-    <ScrollView
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_above="@id/statusLocation"
-        android:layout_marginBottom="16dp">
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <Button android:id="@+id/btnAccessibility"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:text="Servizio accessibilità" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?android:attr/listDivider"
+            android:layout_marginTop="25dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_marginTop="25dp"
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
+            <Button android:id="@+id/btnForceIT"
+                android:layout_width="0dp"
+                android:layout_height="120dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="4dp"
+                android:text="Vodafone IT" />
 
-                <Button android:id="@+id/btnFine"
-                    android:layout_width="0dp"
-                    android:layout_height="60dp"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="4dp"
-                    android:text="Posizione precisa" />
-
-                <Button android:id="@+id/btnBg"
-                    android:layout_width="0dp"
-                    android:layout_height="60dp"
-                    android:layout_weight="1"
-                    android:layout_marginStart="4dp"
-                    android:text="Posizione background" />
-
-            </LinearLayout>
-
-            <Button android:id="@+id/btnAccessibility"
-                android:layout_width="match_parent"
-                android:layout_height="60dp"
-                android:layout_marginTop="10dp"
-                android:text="Servizio accessibilità" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="?android:attr/listDivider"
-                android:layout_marginTop="25dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="25dp"
-                android:orientation="horizontal">
-
-                <Button android:id="@+id/btnForceIT"
-                    android:layout_width="0dp"
-                    android:layout_height="120dp"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="4dp"
-                    android:text="Vodafone IT" />
-
-                <Button android:id="@+id/btnForceCH"
-                    android:layout_width="0dp"
-                    android:layout_height="120dp"
-                    android:layout_weight="1"
-                    android:layout_marginStart="4dp"
-                    android:text="Swisscom" />
-
-            </LinearLayout>
-
-            <Button android:id="@+id/btnManualPick"
-                android:layout_width="match_parent"
-                android:layout_height="60dp"
-                android:layout_marginTop="10dp"
-                android:text="Selezione manuale operatore" />
-
-            <Button android:id="@+id/btnRestoreAuto"
-                android:layout_width="match_parent"
-                android:layout_height="60dp"
-                android:layout_marginTop="10dp"
-                android:text="Attiva selezione automatica" />
+            <Button android:id="@+id/btnForceCH"
+                android:layout_width="0dp"
+                android:layout_height="120dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:text="Swisscom" />
 
         </LinearLayout>
 
-    </ScrollView>
+        <Button android:id="@+id/btnManualPick"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:layout_marginTop="10dp"
+            android:text="Selezione manuale operatore" />
 
-</RelativeLayout>
+        <Button android:id="@+id/btnRestoreAuto"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:layout_marginTop="10dp"
+            android:text="Attiva selezione automatica" />
+
+    </LinearLayout>
+
+</ScrollView>
