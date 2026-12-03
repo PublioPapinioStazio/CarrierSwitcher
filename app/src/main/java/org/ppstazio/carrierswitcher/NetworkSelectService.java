@@ -29,6 +29,7 @@ public class NetworkSelectService extends AccessibilityService {
     private static final long TOTAL_TIMEOUT_MS  = 180_000L;
     private static final long CONFIRM_WINDOW_MS = 5_000L;
     private static final long RESTORE_TIMEOUT_MS = 10_000L;
+    private static final long MANUAL_SETTLE_MS  = 1_000L;
     private static final int MAX_SCROLL_ATTEMPTS = 10;
     private static final int MAX_RESTORE_BACK_ATTEMPTS = 2;
     // Per quanto le Impostazioni possono sparire dal primo piano prima di dare l'utente per
@@ -50,6 +51,8 @@ public class NetworkSelectService extends AccessibilityService {
     private int restoreBackAttempts = 0;
     private long lastDiagLog = 0L;
     private long lastSeenSettings = 0L;
+    // Istante del tocco che spegne la selezione automatica; 0 finché non c'è stato
+    private long manualTapAt = 0L;
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -57,12 +60,12 @@ public class NetworkSelectService extends AccessibilityService {
         CharSequence pkg = event.getPackageName();
         boolean inSettings = pkg != null && SETTINGS_PKG.contentEquals(pkg);
 
-        // Un evento di un'altra app non vuol dire che l'utente è uscito: se un altro servizio
-        // di accessibilità fa tracciare le finestre ad Android, arrivano anche quelli della
-        // barra di stato. L'uscita la decide tick, guardando cosa c'è in primo piano
+        // packageNames limita già gli eventi alle Impostazioni: il controllo resta per
+        // sicurezza. Gli eventi servono solo ad avviare la sessione; l'uscita dell'utente
+        // la decide tick, guardando cosa c'è in primo piano
         if (!inSettings) return;
         if (step == Step.IDLE) {
-            OperatorSwitcher.Target t = OperatorSwitcher.getPending();
+            OperatorSwitcher.Target t = OperatorSwitcher.takePending();
             if (t == null) return;
             target = t;
             sessionStart = System.currentTimeMillis();
@@ -163,26 +166,32 @@ public class NetworkSelectService extends AccessibilityService {
     }
 
     private void doEnsureManual(AccessibilityNodeInfo root) {
+        // Dopo il tocco si lascia alle Impostazioni un secondo per reagire, senza toccare di
+        // nuovo: nel frattempo l'interruttore può risultare ancora acceso, e un secondo tocco
+        // riaccenderebbe la selezione automatica
+        if (manualTapAt > 0) {
+            if (System.currentTimeMillis() - manualTapAt >= MANUAL_SETTLE_MS) enterOpenNetworkList();
+            return;
+        }
         AccessibilityNodeInfo a = findContains(root, "automatica");
         if (a == null) a = findContains(root, "automaticamente");
         if (a == null) return;
-        final AccessibilityNodeInfo autoLabel = a;
 
-        AccessibilityNodeInfo sw = findSwitchNear(autoLabel);
+        AccessibilityNodeInfo sw = findSwitchNear(a);
         boolean isOn = sw != null && sw.isChecked();
         if (isOn) {
-            tapClickableAncestor(autoLabel);
+            tapClickableAncestor(a);
+            manualTapAt = System.currentTimeMillis();
             Log.i(TAG, "auto-select disattivato");
-            handler.postDelayed(() -> {
-                step = Step.OPEN_NETWORK_LIST;
-                stepStart = System.currentTimeMillis();
-                openListScrollAttempts = 0;
-            }, 1000);
         } else {
-            step = Step.OPEN_NETWORK_LIST;
-            stepStart = System.currentTimeMillis();
-            openListScrollAttempts = 0;
+            enterOpenNetworkList();
         }
+    }
+
+    private void enterOpenNetworkList() {
+        step = Step.OPEN_NETWORK_LIST;
+        stepStart = System.currentTimeMillis();
+        openListScrollAttempts = 0;
     }
 
     private void doOpenNetworkList(AccessibilityNodeInfo root) {
@@ -282,7 +291,7 @@ public class NetworkSelectService extends AccessibilityService {
         // dopo 2s di assenza tento un BACK, max 2 volte
         long threshold = (restoreBackAttempts + 1) * 2000L;
         if (elapsed > threshold && restoreBackAttempts < MAX_RESTORE_BACK_ATTEMPTS) {
-            performGlobalAction(GLOBAL_ACTION_BACK);
+            globalActionIfOurs(GLOBAL_ACTION_BACK);
             restoreBackAttempts++;
             Log.i(TAG, "restore: BACK #" + restoreBackAttempts + " per tornare a Operatori");
         }
@@ -291,7 +300,6 @@ public class NetworkSelectService extends AccessibilityService {
     private void finishSession() {
         // Non "completata": che l'aggancio sia riuscito lo dirà logSelectionOutcome()
         Log.i(TAG, "operatore tappato, vado a RESTORE_AUTO");
-        OperatorSwitcher.clearPending();
         step = Step.RESTORE_AUTO;
         stepStart = System.currentTimeMillis();
         restoreBackAttempts = 0;
@@ -299,56 +307,60 @@ public class NetworkSelectService extends AccessibilityService {
 
     private void finishManualPick() {
         Log.i(TAG, "manual-pick: lista aperta, esco e lascio all'utente");
-        OperatorSwitcher.clearPending();
-        handler.removeCallbacks(tick);
-        step = Step.IDLE;
-        target = null;
-        advancedExpanded = false;
-        findScrollAttempts = 0;
-        openListScrollAttempts = 0;
-        restoreBackAttempts = 0;
+        toIdle();
     }
 
     private void abortAndClose(String reason) {
         Log.w(TAG, "abort: " + reason + ", torno a Operatori e riattivo auto-select");
-        OperatorSwitcher.clearPending();
         step = Step.RESTORE_AUTO;
         stepStart = System.currentTimeMillis();
         restoreBackAttempts = 0;
         // BACK iniziale per uscire da "Scegli rete" (se siamo lì)
-        performGlobalAction(GLOBAL_ACTION_BACK);
+        globalActionIfOurs(GLOBAL_ACTION_BACK);
     }
 
     private void closeAndIdle() {
         step = Step.FINISHING;
         final OperatorSwitcher.Target attempted = target;
-        handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_BACK), 800);
-        handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_BACK), 1400);
-        handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_HOME), 2000);
+        handler.postDelayed(() -> globalActionIfOurs(GLOBAL_ACTION_BACK), 800);
+        handler.postDelayed(() -> globalActionIfOurs(GLOBAL_ACTION_BACK), 1400);
+        handler.postDelayed(() -> globalActionIfOurs(GLOBAL_ACTION_HOME), 2000);
         handler.postDelayed(() -> {
             logSelectionOutcome(attempted);
-            step = Step.IDLE;
-            target = null;
-            advancedExpanded = false;
-            findScrollAttempts = 0;
-            openListScrollAttempts = 0;
-            restoreBackAttempts = 0;
+            toIdle();
         }, 2800);
         Log.i(TAG, "chiusura");
     }
 
     private void reset(String reason) {
-        if (step != Step.IDLE) {
-            Log.w(TAG, "reset: " + reason);
-            OperatorSwitcher.clearPending();
-        }
-        handler.removeCallbacks(tick);
+        if (step != Step.IDLE) Log.w(TAG, "reset: " + reason);
+        toIdle();
+    }
+
+    // Unico punto di ritorno a IDLE: annulla anche le azioni già programmate (BACK e HOME
+    // di closeAndIdle), che altrimenti scatterebbero a sessione finita su schermate altrui
+    private void toIdle() {
+        handler.removeCallbacksAndMessages(null);
         step = Step.IDLE;
         target = null;
         advancedExpanded = false;
         findScrollAttempts = 0;
         openListScrollAttempts = 0;
         restoreBackAttempts = 0;
+        manualTapAt = 0L;
+    }
+
+    // Indietro e Home solo se in primo piano ci sono le Impostazioni o CarrierSwitcher stessa:
+    // su qualunque altra app, compresa una che l'utente ha aperto nel frattempo, sarebbero
+    // un'azione fuori dal flusso
+    private void globalActionIfOurs(int action) {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        CharSequence pkg = root != null ? root.getPackageName() : null;
+        if (pkg != null && (SETTINGS_PKG.contentEquals(pkg) || getPackageName().contentEquals(pkg))) {
+            performGlobalAction(action);
+        } else {
+            Log.i(TAG, "salto azione globale " + action + ": in primo piano " + pkg);
+        }
     }
 
     // ===== helpers UI =====
